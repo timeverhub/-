@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>主神空间</title>
+    <style>
+        /* ... 原有样式保持不变 ... */
+        
+        /* 新增：隧道星空动画效果 */
+        #tunnel {
+            position: fixed;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle, #000000 0%, #000020 100%);
+            display: none;
+            z-index: 90;
+            overflow: hidden;
+        }
+        
+        /* 简单的CSS星星流动效果 */
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            animation: fly 1s linear infinite;
+        }
+        
+        @keyframes fly {
+            from { transform: translateZ(0) scale(0); opacity: 0; }
+            to { transform: translateZ(1000px) scale(1); opacity: 1; }
+        }
+
+        /* 新增：玻璃破碎动画补充 */
+        @keyframes shatter {
+            0% { opacity:1; transform: scale(1); filter: blur(0px); }
+            50% { opacity:0.8; transform: scale(1.1); filter: blur(2px); }
+            100% { opacity:0; transform: scale(1.5); filter: blur(10px); }
+        }
+        
+        /* 提示框样式 */
+        #permission-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            background: rgba(74, 142, 255, 0.8);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            z-index: 300;
+            display: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <!-- ... 原有HTML结构 ... -->
+    
+    <!-- 新增：陀螺仪权限按钮 -->
+    <button id="permission-btn">开启陀螺仪视角</button>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // ======================================
+        // 全局ID防重复（保持原样）
+        // ======================================
+        let userId = localStorage.getItem('userId');
+        if (!userId) {
+            const total = parseInt(localStorage.getItem('totalUsers') || '0') + 1;
+            userId = total;
+            localStorage.setItem('userId', userId);
+            localStorage.setItem('totalUsers', total);
+        }
+
+        // ======================================
+        // 玩家类 & 彩蛋类 & UI类 (保持原样)
+        // ======================================
+        class Player {
+            constructor(id) {
+                this.id = id;
+                this.name = '试炼者-' + id;
+                this.role = '凡人候选者';
+                this.mesh = null;
+                this.label = null;
+            }
+        }
+
+        class Egg {
+            constructor() {
+                this.triggerTime = 5000;
+                this.isShow = false;
+            }
+            show() {
+                if (this.isShow) return;
+                this.isShow = true;
+                const txt = `我赐予你们力量。\n我赐予你们试炼。\n\n我亦赐予你们——\n超越凡人的资格。\n\n若你们足够强，\n甚至可以——\n觊觎我。`;
+                const dom = document.getElementById('egg-text');
+                dom.innerText = txt;
+                dom.style.display = 'block';
+                setTimeout(() => { dom.style.display = 'none'; }, 8000);
+            }
+        }
+
+        class UI {
+            constructor(player) {
+                this.player = player;
+            }
+            show() {
+                document.getElementById('ui').style.display = 'block';
+                document.getElementById('pid').innerText = this.player.id;
+                document.getElementById('pname').innerText = this.player.name;
+                document.getElementById('prole').innerText = this.player.role;
+            }
+        }
+
+        const me = new Player(userId);
+        const ui = new UI(me);
+        const egg = new Egg();
+
+        // 3D场景变量
+        let scene, camera, renderer, panorama;
+        let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        
+        // 鼠标/触摸控制变量
+        let lon = 0, lat = 0;
+        let phi = 0, theta = 0;
+        let onPointerDownPointerX = 0, onPointerDownPointerY = 0;
+        let onPointerDownLon = 0, onPointerDownLat = 0;
+        let isUserInteracting = false;
+
+        function init3D() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({antialias:true});
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.getElementById('panorama-container').appendChild(renderer.domElement);
+
+            // 加载全景图
+            const loader = new THREE.TextureLoader();
+            // 使用更稳定的图片源或本地图片
+            loader.load('https://picsum.photos/id/1036/2048/1024', (tex) => {
+                tex.mapping = THREE.EquirectangularReflectionMapping;
+                panorama = new THREE.Mesh(
+                    new THREE.SphereGeometry(500, 60, 30),
+                    new THREE.MeshBasicMaterial({map: tex, side: THREE.BackSide})
+                );
+                scene.add(panorama);
+            });
+
+            // 自身小球
+            const ballGeo = new THREE.SphereGeometry(0.3, 16, 16);
+            const ballMat = new THREE.MeshBasicMaterial({color: 0x4a8eff});
+            me.mesh = new THREE.Mesh(ballGeo, ballMat);
+            scene.add(me.mesh);
+
+            // 名字标签
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 256; canvas.height = 64;
+            ctx.font = '32px Arial';
+            ctx.fillStyle = 'white';
+            ctx.fillText(me.name, 10, 40);
+            const tex = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({map:tex});
+            me.label = new THREE.Sprite(spriteMat);
+            me.label.scale.set(4,1,1);
+            me.label.position.y = 1;
+            me.mesh.add(me.label);
+
+            camera.position.set(0,0,0);
+            
+            // 初始化事件监听
+            initEvents();
+            animate();
+        }
+
+        function initEvents() {
+            // 1. 鼠标/触摸拖拽控制 (PC和非陀螺仪设备必备)
+            document.addEventListener('mousedown', onDocumentMouseDown);
+            document.addEventListener('mousemove', onDocumentMouseMove);
+            document.addEventListener('mouseup', onDocumentMouseUp);
+            
+            document.addEventListener('touchstart', onTouchStart, {passive: false});
+            document.addEventListener('touchmove', onTouchMove, {passive: false});
+            document.addEventListener('touchend', onTouchEnd);
+
+            // 2. 陀螺仪控制 (需权限)
+            if (window.DeviceOrientationEvent) {
+                // 检查是否需要权限按钮 (iOS 13+)
+                if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    const btn = document.getElementById('permission-btn');
+                    btn.style.display = 'block';
+                    btn.addEventListener('click', () => {
+                        DeviceOrientationEvent.requestPermission()
+                            .then(response => {
+                                if (response === 'granted') {
+                                    window.addEventListener('deviceorientation', onDeviceOrientation);
+                                    btn.style.display = 'none';
+                                } else {
+                                    alert('需要陀螺仪权限才能体验最佳视角');
+                                }
+                            })
+                            .catch(console.error);
+                    });
+                } else {
+                    // 非iOS 13+ 设备直接监听
+                    window.addEventListener('deviceorientation', onDeviceOrientation);
+                }
+            }
+            
+            // 窗口调整
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // --- 陀螺仪处理 ---
+        function onDeviceOrientation(event) {
+            // 简单的欧拉角转换，实际项目中可能需要更复杂的矩阵变换以消除万向节死锁
+            if (event.beta && event.gamma) {
+                // beta: -180 to 180 (front/back), gamma: -90 to 90 (left/right)
+                let lat = event.beta; 
+                let lon = event.gamma;
+                
+                // 限制角度防止翻转
+                lat = Math.max(-85, Math.min(85, lat));
+                
+                // 将角度转换为弧度并更新相机
+                phi = THREE.MathUtils.degToRad(90 - lat);
+                theta = THREE.MathUtils.degToRad(lon);
+                
+                updateCameraView();
+            }
+        }
+
+        // --- 鼠标/触摸处理 ---
+        function onDocumentMouseDown(event) {
+            isUserInteracting = true;
+            onPointerDownPointerX = event.clientX;
+            onPointerDownPointerY = event.clientY;
+            onPointerDownLon = lon;
+            onPointerDownLat = lat;
+        }
+
+        function onDocumentMouseMove(event) {
+            if (isUserInteracting) {
+                lon = (onPointerDownPointerX - event.clientX) * 0.1 + onPointerDownLon;
+                lat = (event.clientY - onPointerDownPointerY) * 0.1 + onPointerDownLat;
+                updateCameraViewFromMouse();
+            }
+        }
+
+        function onDocumentMouseUp() {
+            isUserInteracting = false;
+        }
+        
+        // 触摸事件映射到鼠标逻辑
+        function onTouchStart(event) {
+            if(event.touches.length === 1) {
+                isUserInteracting = true;
+                onPointerDownPointerX = event.touches[0].clientX;
+                onPointerDownPointerY = event.touches[0].clientY;
+                onPointerDownLon = lon;
+                onPointerDownLat = lat;
+            }
+        }
+        
+        function onTouchMove(event) {
+            if(isUserInteracting && event.touches.length === 1) {
+                event.preventDefault(); // 防止滚动
+                lon = (onPointerDownPointerX - event.touches[0].clientX) * 0.1 + onPointerDownLon;
+                lat = (event.touches[0].clientY - onPointerDownPointerY) * 0.1 + onPointerDownLat;
+                updateCameraViewFromMouse();
+            }
+        }
+        
+        function onTouchEnd() {
+            isUserInteracting = false;
+        }
+
+        function updateCameraViewFromMouse() {
+            lat = Math.max(-85, Math.min(85, lat));
+            phi = THREE.MathUtils.degToRad(90 - lat);
+            theta = THREE.MathUtils.degToRad(lon);
+            updateCameraView();
+        }
+
+        function updateCameraView() {
+            const target = new THREE.Vector3();
+            target.x = 500 * Math.sin(phi) * Math.cos(theta);
+            target.y = 500 * Math.cos(phi);
+            target.z = 500 * Math.sin(phi) * Math.sin(theta);
+            camera.lookAt(target);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            // 如果没有用户交互且没有陀螺仪，可以加一点自动旋转
+            // if(!isUserInteracting) { lon += 0.05; updateCameraViewFromMouse(); }
+            renderer.render(scene, camera);
+        }
+
+        // ======================================
+        // 触屏触发动画流程 (优化版)
+        // ======================================
+        document.getElementById('welcome').addEventListener('click', () => {
+            const welcome = document.getElementById('welcome');
+            const tunnel = document.getElementById('tunnel');
+            const glass = document.getElementById('glass');
+            const flash = document.getElementById('flash');
+            const pano = document.getElementById('panorama-container');
+
+            welcome.style.display = 'none';
+            tunnel.style.display = 'block';
+            
+            // 动态生成隧道星星效果
+            createTunnelEffect(tunnel);
+
+            // 穿梭
+            setTimeout(() => {
+                tunnel.style.display = 'none';
+                glass.style.display = 'block';
+                // 触发CSS动画
+                glass.style.animation = 'shatter 0.6s forwards';
+            }, 1200);
+
+            // 破碎
+            setTimeout(() => {
+                glass.style.display = 'none';
+                flash.style.display = 'block';
+                flash.style.animation = 'flash 0.2s forwards';
+            }, 1800);
+
+            // 进入全景
+            setTimeout(() => {
+                flash.style.display = 'none';
+                pano.style.display = 'block';
+                ui.show();
+                init3D();
+
+                // 5秒后触发彩蛋
+                setTimeout(() => {
+                    egg.show();
+                }, 5000);
+            }, 2000);
+        });
+        
+        // 辅助函数：创建简单的隧道星星
+        function createTunnelEffect(container) {
+            for(let i=0; i<50; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                const size = Math.random() * 3 + 1;
+                star.style.width = size + 'px';
+                star.style.height = size + 'px';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDuration = (Math.random() * 0.5 + 0.5) + 's';
+                star.style.animationDelay = Math.random() + 's';
+                container.appendChild(star);
+            }
+        }
+
+        // 动画定义
+        const style = document.createElement('style');
+        style.innerHTML = `
+            @keyframes shatter {
+                0% { opacity:1; transform: scale(1); filter: blur(0px); }
+                100% { opacity:0; transform: scale(1.5); filter: blur(10px); }
+            }
+            @keyframes flash {
+                0% { opacity:1; }
+                100% { opacity:0; }
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
