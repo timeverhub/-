@@ -5,9 +5,62 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>主神空间</title>
     <style>
-        /* ... 原有样式保持不变 ... */
-        
-        /* 新增：隧道星空动画效果 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Microsoft YaHei', sans-serif;
+            touch-action: none;
+            user-select: none;
+        }
+
+        /* 初始界面 */
+        #welcome {
+            position: fixed;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle, #100522 0%, #000000 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            cursor: pointer;
+        }
+
+        .welcome-title {
+            font-size: 26px;
+            color: #e1e3ff;
+            text-shadow: 0 0 20px #7a9dff, 0 0 40px #4a6cf7;
+            letter-spacing: 3px;
+            margin-bottom: 50px;
+            animation: glow 3s infinite alternate;
+        }
+
+        .touch-tip {
+            position: absolute;
+            bottom: 80px;
+            font-size: 14px;
+            color: rgba(170, 180, 255, 0.85);
+            animation: blink 2s infinite;
+        }
+
+        @keyframes glow {
+            0% { text-shadow: 0 0 20px #7a9dff; }
+            100% { text-shadow: 0 0 35px #9ab3ff, 0 0 50px #6a89ff; }
+        }
+
+        @keyframes blink {
+            0%,100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+
+        /* 隧道星空动画效果 */
         #tunnel {
             position: fixed;
             width: 100vw;
@@ -16,6 +69,7 @@
             display: none;
             z-index: 90;
             overflow: hidden;
+            perspective: 800px; /* 给星星动画添加3D透视 */
         }
         
         /* 简单的CSS星星流动效果 */
@@ -31,13 +85,69 @@
             to { transform: translateZ(1000px) scale(1); opacity: 1; }
         }
 
-        /* 新增：玻璃破碎动画补充 */
-        @keyframes shatter {
-            0% { opacity:1; transform: scale(1); filter: blur(0px); }
-            50% { opacity:0.8; transform: scale(1.1); filter: blur(2px); }
-            100% { opacity:0; transform: scale(1.5); filter: blur(10px); }
+        /* 玻璃破碎层 */
+        #glass {
+            position: fixed;
+            top:0; left:0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(255,255,255,0.05);
+            display: none;
+            z-index: 80;
         }
-        
+
+        /* 流光 */
+        #flash {
+            position: fixed;
+            width: 100vw;
+            height: 100vh;
+            background: #fff;
+            opacity: 0;
+            display: none;
+            z-index: 70;
+        }
+
+        /* 3D全景容器 */
+        #panorama-container {
+            position: fixed;
+            width: 100vw;
+            height: 100vh;
+            display: none;
+            z-index: 10;
+        }
+
+        /* 彩蛋文字 */
+        #egg-text {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #00ff6a;
+            font-size: 18px;
+            line-height: 2.2;
+            text-align: center;
+            white-space: pre;
+            text-shadow: 0 0 12px #00ff6a;
+            z-index: 50;
+            display: none;
+            pointer-events: none;
+        }
+
+        /* UI面板 */
+        #ui {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            color: #fff;
+            font-size: 14px;
+            background: rgba(0,0,0,0.6);
+            padding: 12px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(100,120,255,0.4);
+            z-index: 200;
+            display: none;
+        }
+
         /* 提示框样式 */
         #permission-btn {
             position: fixed;
@@ -53,18 +163,56 @@
             display: none;
             cursor: pointer;
         }
+
+        /* 玻璃破碎动画补充 */
+        @keyframes shatter {
+            0% { opacity:1; transform: scale(1); filter: blur(0px); }
+            50% { opacity:0.8; transform: scale(1.1); filter: blur(2px); }
+            100% { opacity:0; transform: scale(1.5); filter: blur(10px); }
+        }
+        
+        @keyframes flash {
+            0% { opacity:1; }
+            100% { opacity:0; }
+        }
     </style>
 </head>
 <body>
-    <!-- ... 原有HTML结构 ... -->
-    
-    <!-- 新增：陀螺仪权限按钮 -->
+    <!-- 初始界面 -->
+    <div id="welcome">
+        <div class="welcome-title">欢迎光临主神空间</div>
+        <div class="touch-tip">触摸屏幕以打破</div>
+    </div>
+
+    <!-- 隧道 -->
+    <div id="tunnel"></div>
+
+    <!-- 玻璃层 -->
+    <div id="glass"></div>
+
+    <!-- 流光 -->
+    <div id="flash"></div>
+
+    <!-- 全景容器 -->
+    <div id="panorama-container"></div>
+
+    <!-- 彩蛋文字 -->
+    <div id="egg-text"></div>
+
+    <!-- UI -->
+    <div id="ui">
+        <div>玩家ID：<span id="pid"></span></div>
+        <div>名称：<span id="pname"></span></div>
+        <div>身份：<span id="prole"></span></div>
+    </div>
+
+    <!-- 陀螺仪权限按钮 -->
     <button id="permission-btn">开启陀螺仪视角</button>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script>
         // ======================================
-        // 全局ID防重复（保持原样）
+        // 全局ID防重复
         // ======================================
         let userId = localStorage.getItem('userId');
         if (!userId) {
@@ -75,7 +223,7 @@
         }
 
         // ======================================
-        // 玩家类 & 彩蛋类 & UI类 (保持原样)
+        // 玩家类 & 彩蛋类 & UI类
         // ======================================
         class Player {
             constructor(id) {
@@ -123,8 +271,8 @@
         let scene, camera, renderer, panorama;
         let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
         
-        // 鼠标/触摸控制变量
-        let lon = 0, lat = 0;
+        // 鼠标/触摸控制变量（修正初始值，让相机一开始能看到场景）
+        let lon = 180, lat = 0;
         let phi = 0, theta = 0;
         let onPointerDownPointerX = 0, onPointerDownPointerY = 0;
         let onPointerDownLon = 0, onPointerDownLat = 0;
@@ -132,22 +280,36 @@
 
         function init3D() {
             scene = new THREE.Scene();
+            // 设置黑色背景，防止图片加载前白屏
+            scene.background = new THREE.Color(0x000000);
+
             camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
             renderer = new THREE.WebGLRenderer({antialias:true});
             renderer.setSize(window.innerWidth, window.innerHeight);
-            document.getElementById('panorama-container').appendChild(renderer.domElement);
+            
+            const container = document.getElementById('panorama-container');
+            if (container) {
+                container.appendChild(renderer.domElement);
+            }
 
-            // 加载全景图
+            // 加载全景图（使用 Three.js 官方稳定示例图）
             const loader = new THREE.TextureLoader();
-            // 使用更稳定的图片源或本地图片
-            loader.load('https://picsum.photos/id/1036/2048/1024', (tex) => {
-                tex.mapping = THREE.EquirectangularReflectionMapping;
-                panorama = new THREE.Mesh(
-                    new THREE.SphereGeometry(500, 60, 30),
-                    new THREE.MeshBasicMaterial({map: tex, side: THREE.BackSide})
-                );
-                scene.add(panorama);
-            });
+            loader.load(
+                'https://1333-1430035822.cos.ap-nanjing.myqcloud.com/',
+                (tex) => {
+                    tex.mapping = THREE.EquirectangularReflectionMapping;
+                    panorama = new THREE.Mesh(
+                        new THREE.SphereGeometry(500, 60, 30),
+                        new THREE.MeshBasicMaterial({map: tex, side: THREE.BackSide})
+                    );
+                    scene.add(panorama);
+                },
+                undefined,
+                (err) => {
+                    console.error('全景图加载失败:', err);
+                    // 即使失败也不阻断程序，只是背景是黑的
+                }
+            );
 
             // 自身小球
             const ballGeo = new THREE.SphereGeometry(0.3, 16, 16);
@@ -173,11 +335,13 @@
             
             // 初始化事件监听
             initEvents();
+            // 初始化相机视角
+            updateCameraViewFromMouse();
             animate();
         }
 
         function initEvents() {
-            // 1. 鼠标/触摸拖拽控制 (PC和非陀螺仪设备必备)
+            // 1. 鼠标/触摸拖拽控制
             document.addEventListener('mousedown', onDocumentMouseDown);
             document.addEventListener('mousemove', onDocumentMouseMove);
             document.addEventListener('mouseup', onDocumentMouseUp);
@@ -186,9 +350,8 @@
             document.addEventListener('touchmove', onTouchMove, {passive: false});
             document.addEventListener('touchend', onTouchEnd);
 
-            // 2. 陀螺仪控制 (需权限)
+            // 2. 陀螺仪控制
             if (window.DeviceOrientationEvent) {
-                // 检查是否需要权限按钮 (iOS 13+)
                 if (typeof DeviceOrientationEvent.requestPermission === 'function') {
                     const btn = document.getElementById('permission-btn');
                     btn.style.display = 'block';
@@ -205,27 +368,21 @@
                             .catch(console.error);
                     });
                 } else {
-                    // 非iOS 13+ 设备直接监听
                     window.addEventListener('deviceorientation', onDeviceOrientation);
                 }
             }
             
-            // 窗口调整
             window.addEventListener('resize', onWindowResize);
         }
 
         // --- 陀螺仪处理 ---
         function onDeviceOrientation(event) {
-            // 简单的欧拉角转换，实际项目中可能需要更复杂的矩阵变换以消除万向节死锁
             if (event.beta && event.gamma) {
-                // beta: -180 to 180 (front/back), gamma: -90 to 90 (left/right)
                 let lat = event.beta; 
                 let lon = event.gamma;
                 
-                // 限制角度防止翻转
                 lat = Math.max(-85, Math.min(85, lat));
                 
-                // 将角度转换为弧度并更新相机
                 phi = THREE.MathUtils.degToRad(90 - lat);
                 theta = THREE.MathUtils.degToRad(lon);
                 
@@ -254,7 +411,6 @@
             isUserInteracting = false;
         }
         
-        // 触摸事件映射到鼠标逻辑
         function onTouchStart(event) {
             if(event.touches.length === 1) {
                 isUserInteracting = true;
@@ -267,7 +423,7 @@
         
         function onTouchMove(event) {
             if(isUserInteracting && event.touches.length === 1) {
-                event.preventDefault(); // 防止滚动
+                event.preventDefault();
                 lon = (onPointerDownPointerX - event.touches[0].clientX) * 0.1 + onPointerDownLon;
                 lat = (event.touches[0].clientY - onPointerDownPointerY) * 0.1 + onPointerDownLat;
                 updateCameraViewFromMouse();
@@ -301,13 +457,11 @@
 
         function animate() {
             requestAnimationFrame(animate);
-            // 如果没有用户交互且没有陀螺仪，可以加一点自动旋转
-            // if(!isUserInteracting) { lon += 0.05; updateCameraViewFromMouse(); }
             renderer.render(scene, camera);
         }
 
         // ======================================
-        // 触屏触发动画流程 (优化版)
+        // 触屏触发动画流程
         // ======================================
         document.getElementById('welcome').addEventListener('click', () => {
             const welcome = document.getElementById('welcome');
@@ -326,7 +480,6 @@
             setTimeout(() => {
                 tunnel.style.display = 'none';
                 glass.style.display = 'block';
-                // 触发CSS动画
                 glass.style.animation = 'shatter 0.6s forwards';
             }, 1200);
 
@@ -366,20 +519,6 @@
                 container.appendChild(star);
             }
         }
-
-        // 动画定义
-        const style = document.createElement('style');
-        style.innerHTML = `
-            @keyframes shatter {
-                0% { opacity:1; transform: scale(1); filter: blur(0px); }
-                100% { opacity:0; transform: scale(1.5); filter: blur(10px); }
-            }
-            @keyframes flash {
-                0% { opacity:1; }
-                100% { opacity:0; }
-            }
-        `;
-        document.head.appendChild(style);
     </script>
 </body>
 </html>
